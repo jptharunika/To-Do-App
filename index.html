@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>To-Do List</title>
+<style>
+  :root{
+    --bg:#f4f5f7; --card:#ffffff; --border:#e2e4e9; --text:#1f2328;
+    --muted:#6b7280; --accent:#4f46e5; --accent-hover:#4338ca;
+    --danger:#dc2626; --success:#16a34a;
+  }
+  *{box-sizing:border-box;}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    background:var(--bg); color:var(--text); margin:0; padding:40px 16px;
+    display:flex; justify-content:center;
+  }
+  .app{width:100%; max-width:520px;}
+  h1{font-size:24px; font-weight:600; margin:0 0 20px;}
+  form{display:flex; gap:8px; margin-bottom:16px;}
+  input[type="text"]{
+    flex:1; padding:10px 12px; border:1px solid var(--border); border-radius:8px;
+    font-size:14px; outline:none; background:var(--card);
+  }
+  input[type="text"]:focus{border-color:var(--accent);}
+  button{
+    cursor:pointer; border:none; border-radius:8px; font-size:14px;
+    font-weight:500; padding:10px 16px; transition:background .15s;
+  }
+  .add-btn{background:var(--accent); color:#fff;}
+  .add-btn:hover{background:var(--accent-hover);}
+  .filters{display:flex; gap:6px; margin-bottom:16px;}
+  .filter-btn{
+    background:var(--card); border:1px solid var(--border); color:var(--muted);
+    padding:6px 14px; border-radius:20px; font-size:13px;
+  }
+  .filter-btn.active{background:var(--accent); color:#fff; border-color:var(--accent);}
+  .stats{font-size:13px; color:var(--muted); margin-bottom:12px; display:flex; justify-content:space-between; align-items:center;}
+  .clear-btn{background:none; color:var(--danger); font-size:13px; padding:2px 6px;}
+  ul{list-style:none; padding:0; margin:0; display:flex; flex-direction:column; gap:8px;}
+  li{
+    background:var(--card); border:1px solid var(--border); border-radius:8px;
+    padding:10px 12px; display:flex; align-items:center; gap:10px;
+  }
+  li.completed .task-text{text-decoration:line-through; color:var(--muted);}
+  .checkbox{
+    width:18px; height:18px; border-radius:50%; border:2px solid var(--border);
+    cursor:pointer; flex-shrink:0; display:flex; align-items:center; justify-content:center;
+    background:var(--card);
+  }
+  .checkbox.checked{background:var(--success); border-color:var(--success); color:#fff; font-size:12px;}
+  .task-text{flex:1; font-size:14px; word-break:break-word; cursor:text;}
+  .task-text[contenteditable="true"]{outline:1px dashed var(--accent); border-radius:4px; padding:2px 4px;}
+  .icon-btn{background:none; padding:4px 6px; color:var(--muted); font-size:15px;}
+  .icon-btn:hover{color:var(--text);}
+  .icon-btn.delete:hover{color:var(--danger);}
+  .empty{text-align:center; color:var(--muted); font-size:14px; padding:32px 0;}
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>To-Do List</h1>
+
+  <form id="add-form">
+    <input type="text" id="new-task-input" placeholder="What needs to be done?" autocomplete="off" />
+    <button type="submit" class="add-btn">Add</button>
+  </form>
+
+  <div class="filters">
+    <button class="filter-btn active" data-filter="all">All</button>
+    <button class="filter-btn" data-filter="active">Active</button>
+    <button class="filter-btn" data-filter="completed">Completed</button>
+  </div>
+
+  <div class="stats">
+    <span id="stats-text">0 items left</span>
+    <button class="clear-btn" id="clear-completed">Clear completed</button>
+  </div>
+
+  <ul id="task-list"></ul>
+  <div class="empty" id="empty-state" style="display:none;">Nothing here yet.</div>
+</div>
+
+<script>
+(function(){
+  const STORAGE_KEY = 'todo-app-tasks';
+
+  let tasks = [];
+  let currentFilter = 'all';
+
+  const listEl = document.getElementById('task-list');
+  const formEl = document.getElementById('add-form');
+  const inputEl = document.getElementById('new-task-input');
+  const statsEl = document.getElementById('stats-text');
+  const emptyEl = document.getElementById('empty-state');
+  const clearBtn = document.getElementById('clear-completed');
+  const filterButtons = document.querySelectorAll('.filter-btn');
+
+  function uid(){
+    return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  }
+
+  function loadTasks(){
+    try{
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      tasks = raw ? JSON.parse(raw) : [];
+    }catch(e){
+      tasks = [];
+    }
+    render();
+  }
+
+  function saveTasks(){
+    try{
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+    }catch(e){
+      console.error('Save failed', e);
+    }
+  }
+
+  function addTask(text){
+    const trimmed = text.trim();
+    if(!trimmed) return;
+    tasks.unshift({ id: uid(), text: trimmed, completed: false, createdAt: Date.now() });
+    saveTasks();
+    render();
+  }
+
+  function deleteTask(id){
+    tasks = tasks.filter(t => t.id !== id);
+    saveTasks();
+    render();
+  }
+
+  function toggleTask(id){
+    const t = tasks.find(t => t.id === id);
+    if(t){ t.completed = !t.completed; saveTasks(); render(); }
+  }
+
+  function editTask(id, newText){
+    const t = tasks.find(t => t.id === id);
+    const trimmed = newText.trim();
+    if(t && trimmed){ t.text = trimmed; saveTasks(); }
+    render();
+  }
+
+  function clearCompleted(){
+    tasks = tasks.filter(t => !t.completed);
+    saveTasks();
+    render();
+  }
+
+  function getFilteredTasks(){
+    if(currentFilter === 'active') return tasks.filter(t => !t.completed);
+    if(currentFilter === 'completed') return tasks.filter(t => t.completed);
+    return tasks;
+  }
+
+  function render(){
+    const filtered = getFilteredTasks();
+    listEl.innerHTML = '';
+
+    filtered.forEach(task => {
+      const li = document.createElement('li');
+      li.dataset.id = task.id;
+      if(task.completed) li.classList.add('completed');
+
+      li.innerHTML = `
+        <div class="checkbox ${task.completed ? 'checked' : ''}" data-action="toggle">${task.completed ? '✓' : ''}</div>
+        <span class="task-text" data-action="edit-target" contenteditable="false">${escapeHtml(task.text)}</span>
+        <button class="icon-btn" data-action="edit" title="Edit">✎</button>
+        <button class="icon-btn delete" data-action="delete" title="Delete">✕</button>
+      `;
+      listEl.appendChild(li);
+    });
+
+    emptyEl.style.display = filtered.length === 0 ? 'block' : 'none';
+
+    const activeCount = tasks.filter(t => !t.completed).length;
+    statsEl.textContent = `${activeCount} item${activeCount !== 1 ? 's' : ''} left`;
+  }
+
+  function escapeHtml(str){
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+  // Add task
+  formEl.addEventListener('submit', function(e){
+    e.preventDefault();
+    addTask(inputEl.value);
+    inputEl.value = '';
+    inputEl.focus();
+  });
+
+  // Delegated click handling for the list (toggle, delete, edit)
+  listEl.addEventListener('click', function(e){
+    const li = e.target.closest('li');
+    if(!li) return;
+    const id = li.dataset.id;
+    const action = e.target.dataset.action;
+
+    if(action === 'toggle'){
+      toggleTask(id);
+    }else if(action === 'delete'){
+      deleteTask(id);
+    }else if(action === 'edit'){
+      const span = li.querySelector('.task-text');
+      span.contentEditable = 'true';
+      span.focus();
+      document.getSelection().selectAllChildren(span);
+    }
+  });
+
+  // Commit edits on blur or Enter key (delegated)
+  listEl.addEventListener('blur', function(e){
+    if(e.target.dataset && e.target.dataset.action === 'edit-target'){
+      const li = e.target.closest('li');
+      editTask(li.dataset.id, e.target.textContent);
+    }
+  }, true);
+
+  listEl.addEventListener('keydown', function(e){
+    if(e.target.dataset && e.target.dataset.action === 'edit-target' && e.key === 'Enter'){
+      e.preventDefault();
+      e.target.blur();
+    }
+  });
+
+  // Filters
+  filterButtons.forEach(btn => {
+    btn.addEventListener('click', function(){
+      filterButtons.forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      currentFilter = btn.dataset.filter;
+      render();
+    });
+  });
+
+  clearBtn.addEventListener('click', clearCompleted);
+
+  loadTasks();
+})();
+</script>
+</body>
+</html>
